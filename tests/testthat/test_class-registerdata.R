@@ -144,17 +144,13 @@ test_that('getDrugIndications', {
   expect_equal(tmp$indicationSource, c(rep('drugRegister', 4), 'patientRegister (argument 2)','drugRegister',NA,'drugRegister'))
   b <- tibble(lopenr=c('I5','I2'), diagnos=c('F30','E10'), dato=c('2018-08-01','2025-01-01'))
   b <- patientRegister(b)
-  #print(b)
-  #print(pd2)
+
   tmp <- getDrugIndications(a, pd2, b)
   expect_equal(tmp$tid, 1:8)
   expect_equal(tmp$indicationSource, c(rep('drugRegister', 4), 'patientRegister (argument 2)', 'drugRegister', 'patientRegister (argument 3)', 'drugRegister'))
   tmp <- tmp %>% filter(tid %in% c(5,7)) %>% select(IID, indicationSource, indication)
   tmpExp <- data.table::data.table(IID=c('I4', 'I5'), indicationSource=c('patientRegister (argument 2)', 'patientRegister (argument 3)'), indication=c('F90','F30'))
   expect_equal(tmp, drugRegister(tmpExp))
-  #expect_equal(na.omit(tmp$dato), c('2020-05-22', '2018-08-01'))
-  #expect_equal(na.omit(tmp$diagnos))
-  #print(tmp)
 })
 
 test_that('renameColumns', {
