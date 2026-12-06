@@ -93,6 +93,19 @@ test_that('drugRegister', {
   expect_error(getLog(a))
 })
 
+test_that('imputeIndications', {
+  dta <- tibble(iid=c(1,1,1,2,2,3,3,3),
+                date=c('2001-01-01','2001-02-01','2001-03-01','2020-01-01','2020-01-10','2021-03-01','2021-01-01','2021-01-10'),
+                indication=c('A',NA,NA, 'B','B','A','C',NA))
+  dta <- drugRegister(dta)
+  setColumn(dta, 'individual', 'iid')
+  setColumn(dta, 'dispensation_date','date')
+  res <- imputeIndications(dta)
+  expect_equal(res$iid[1:3], c(1,1,1))
+  expect_equal(res$indication[1:3], c('A','A','A'))
+  expect_equal(res$imputed[1:3], c(0,1,1))
+})
+
 test_that('getDrugIndications', {
   ### Get indications
   a <- drugRegister(FILE_NO_DR, 'data/no-drug-register.yaml')

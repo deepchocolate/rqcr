@@ -471,6 +471,36 @@ setMethod('summariseATC', signature('dataRegister'),
             x %>% group_by(!!as.name(atcCol)) %>% summarise(N=n(), Individuals=length(unique(.data[[idCol]])), First=min(.data[[dateCol]]), Last=max(.data[[dateCol]]))
           })
 
+#' @param .data A dataRegister object.
+#' @param limit Limit in days to impute.
+#' @param ... Grouping columns.
+setGeneric('imputeIndications', function (.data, .limit=NULL, .name='imputed', ...) standardGeneric('imputeIndications'))
+setMethod('imputeIndications', signature('dataRegister'),
+          function (.data, .limit=NULL,...) {
+            colIID <- getColumn(.data, 'individual')
+            colDate <- getColumn(.data, 'dispensation_date')
+            # Add a row ID
+            dta <- .data %>% mutate(tid=row_number())
+            tmp <- dta %>% group_by( .data[[colIID]] ) %>% filter(any(is.na(indication)))
+            dta <- dta %>% anti_join(tmp, join_by({{colIID}}))
+            if (!is.null(.limit)) {
+              # Keep only dispensations within the imputation limit
+              tmp <- tmp %>% addDiffDays(.data[[colDate]], .data[[colDate]], .name='ddays')
+              tmp <- tmp %>% mutate(tidLag=case_when(ddays < .limit ~ lag(tid), .default=NA)) %>%
+                filter(ddays < .limit | tid == lead(tidLag))
+            }
+            # For individuals that only have one indication
+            tmp <- tmp %>% mutate('{.name}' := case_when(!all(is.na(indication)) & countUnique(indication) == 1 & is.na(indication) ~ 1, .default=0))
+            dta <- dta %>% bind_rows(tmp %>% filter(all(.data[[.name]] == 0)))
+            tmp <- tmp %>% filter(any(.data[[.name]] == 1))
+
+            # Replace missing with that indication
+            tmp <- tmp %>% mutate(indication=case_when(.data[[.name]] == 1 ~ unique(na.omit(indication)), .default=indication))
+            dta <- dta %>% bind_rows(tmp) %>% arrange(tid)
+
+            dta %>% mutate('{.name}' := tidyr::replace_na(.data[[.name]], 0)) %>% select(!c(tid)) %>% ungroup()
+          })
+
 #' Get indications for dispensed drug
 #' @export
 #' @importFrom data.table as.data.table is.data.table as.IDate
@@ -513,15 +543,14 @@ setMethod('getDrugIndications', signature('dataRegister'),
               tmp2 <- tmp2 %>% filter(ddays < impute | tid == lead(tidLag))
               # For individuals that only have one indication
               tmp2 <- tmp2 %>% mutate(indicationSource = case_when(!all(is.na(indication)) & countUnique(indication) == 1 ~ 'drugRegister dispensations', .default=indicationSource) , .by={{ colIID }})
+              # Replace missing with that indication
               tmp2 <- tmp2 %>% filter(indicationSource == 'drugRegister dispensations') %>%
                 mutate(indication=case_when(indicationSource == 'drugRegister dispensations' ~ unique(na.omit(indication)), .default=indication), .by={{ colIID }})
               tmp2 <- tmp %>% filter(tid %in% tmp2$tid) %>% select(!c(indication,indicationSource)) %>%
                 left_join(tmp2 %>% select(tid, indication,indicationSource))
-              #print(tmp2)
               # Add imputed indications
               dta <- dta %>% filter(!tid %in% subset(tmp2, !is.na(indicationSource))$tid)
               dta <- dta %>% bind_rows(tmp2)
-              #print(dta)
             }
             pdArgs <- list(...)
             if (length(pdArgs) == 0) return(dta)
@@ -544,6 +573,7 @@ setMethod('getDrugIndications', signature('dataRegister'),
               colIIDpd <- getColumn(pd, 'individual')
               colDiagsPd <- getColumn(pd, 'diagnosis')
               colDatePd <- getColumn(pd, 'date')
+              # Restrict to selected diagnoses if requested
               if (!is.null(diagnoses)) {
                 pat <- glueCollapse('^({x})', x=diagnoses, sep='|',.envir=environment())
                 pd <- pd %>% filter(grepl(pat, .data[[colDiagsPd]]))
