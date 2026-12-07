@@ -471,6 +471,7 @@ setMethod('summariseATC', signature('dataRegister'),
             x %>% group_by(!!as.name(atcCol)) %>% summarise(N=n(), Individuals=length(unique(.data[[idCol]])), First=min(.data[[dateCol]]), Last=max(.data[[dateCol]]))
           })
 
+#' Impute indications in the drug register
 #' @param .data A dataRegister object.
 #' @param limit Limit in days to impute.
 #' @param ... Grouping columns.
@@ -480,19 +481,19 @@ setMethod('imputeIndications', signature('dataRegister'),
             colIID <- getColumn(.data, 'individual')
             colDate <- getColumn(.data, 'dispensation_date')
             # Add a row ID
-            dta <- .data %>% mutate(tid=row_number())
-            tmp <- dta %>% group_by( .data[[colIID]] ) %>% filter(any(is.na(indication)))
-            dta <- dta %>% anti_join(tmp, join_by({{colIID}}))
+            dta <- .data %>% mutate(tid=row_number(), '{colDate}' := lubridate::as_date(.data[[colDate]]))
+            tmp <- dta %>% group_by( .data[[colIID]] ) %>% filter(any(is.na(indication))) %>% arrange(pick({{colDate}}),.by_group = T)
             if (!is.null(.limit)) {
-              # Keep only dispensations within the imputation limit
-              tmp <- tmp %>% addDiffDays(.data[[colDate]], .data[[colDate]], .name='ddays')
-              tmp <- tmp %>% mutate(tidLag=case_when(ddays < .limit ~ lag(tid), .default=NA)) %>%
-                filter(ddays < .limit | tid == lead(tidLag))
+              # Mark the first non-missing value
+              tmp <- tmp %>% mutate(imputeSource=case_when(!is.na(indication) & is.na(lead(indication)) & row_number() != n() ~ date, .default = NA),
+                                    daysDiff = date - na.omit(imputeSource))
+              tmp <- tmp %>% filter( daysDiff <= .limit) %>% select(!c(imputeSource,daysDiff))
             }
             # For individuals that only have one indication
             tmp <- tmp %>% mutate('{.name}' := case_when(!all(is.na(indication)) & countUnique(indication) == 1 & is.na(indication) ~ 1, .default=0))
-            dta <- dta %>% bind_rows(tmp %>% filter(all(.data[[.name]] == 0)))
             tmp <- tmp %>% filter(any(.data[[.name]] == 1))
+            # Remove rows that are to be replaced
+            dta <- dta %>% anti_join(tmp, join_by(tid))
 
             # Replace missing with that indication
             tmp <- tmp %>% mutate(indication=case_when(.data[[.name]] == 1 ~ unique(na.omit(indication)), .default=indication))

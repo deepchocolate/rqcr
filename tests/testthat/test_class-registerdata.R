@@ -101,9 +101,15 @@ test_that('imputeIndications', {
   setColumn(dta, 'individual', 'iid')
   setColumn(dta, 'dispensation_date','date')
   res <- imputeIndications(dta)
-  expect_equal(res$iid[1:3], c(1,1,1))
-  expect_equal(res$indication[1:3], c('A','A','A'))
-  expect_equal(res$imputed[1:3], c(0,1,1))
+  expect_equal(colnames(res), c('iid','date','indication','imputed'))
+  expect_equal(res$iid, dta$iid)
+  expect_equal(res$indication, c(rep('A',3),'B','B', 'A','C',NA))
+  expect_equal(res$imputed, c(c(0,1,1),rep(0,5)))
+  # Limit imputations in time
+  res <- imputeIndications(dta, .limit=31)
+  expect_equal(res$iid, dta$iid)
+  expect_equal(res$indication, c('A','A',NA,'B','B', 'A','C','C'))
+  expect_equal(res$imputed, c(c(0,1),rep(0,5),1))
 })
 
 test_that('getDrugIndications', {
