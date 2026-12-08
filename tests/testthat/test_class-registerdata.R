@@ -94,14 +94,15 @@ test_that('drugRegister', {
 })
 
 test_that('imputeIndications', {
-  dta <- tibble(iid=c(1,1,1,2,2,3,3,3),
+  dta <- tibble(tid=1:8, iid=c(1,1,1,2,2,3,3,3),
                 date=c('2001-01-01','2001-02-01','2001-03-01','2020-01-01','2020-01-10','2021-03-01','2021-01-01','2021-01-10'),
                 indication=c('A',NA,NA, 'B','B','A','C',NA))
   dta <- drugRegister(dta)
   setColumn(dta, 'individual', 'iid')
   setColumn(dta, 'dispensation_date','date')
+  dta$date <- lubridate::as_date(dta$date)
   res <- imputeIndications(dta)
-  expect_equal(colnames(res), c('iid','date','indication','imputed'))
+  expect_equal(colnames(res), c('tid','iid','date','indication','imputed'))
   expect_equal(res$iid, dta$iid)
   expect_equal(res$indication, c(rep('A',3),'B','B', 'A','C',NA))
   expect_equal(res$imputed, c(c(0,1,1),rep(0,5)))
@@ -135,6 +136,7 @@ test_that('getDrugIndications', {
   expect_equal(tmp$indication, c('F90','P81','F14','P70','F90','F90',NA,'F30'))
   expect_equal(tmp$indicationSource, c(rep('drugRegister', 4),'patientRegister (argument 2)','drugRegister',NA,'drugRegister'))
   # This should remain the same with imputation
+  a <- a %>% mutate(dateDelivery=case_when(!isDate(dateDelivery) ~ NA, .default=dateDelivery), dateDelivery=lubridate::as_date(dateDelivery))
   tmp <- getDrugIndications(a, npr, impute=60)
   #print('------------------------------>')
   #print(tmp)

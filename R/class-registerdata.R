@@ -481,25 +481,27 @@ setMethod('imputeIndications', signature('dataRegister'),
             colIID <- getColumn(.data, 'individual')
             colDate <- getColumn(.data, 'dispensation_date')
             # Add a row ID
-            dta <- .data %>% mutate(tid=row_number(), '{colDate}' := lubridate::as_date(.data[[colDate]]))
-            tmp <- dta %>% group_by( .data[[colIID]] ) %>% filter(any(is.na(indication))) %>% arrange(pick({{colDate}}),.by_group = T)
+            if (!lubridate::is.Date(.data[[colDate]])) stop('Please convert ', colDate, ' to a date column')
+            #dta <- .data %>% mutate(tid=row_number(), '{colDate}' := lubridate::as_date(.data[[colDate]]))
+            tmp <- .data %>% group_by( .data[[colIID]] ) %>% filter(any(is.na(indication)) & !is.na(.data[[colDate]]) & n() > 1) %>%
+              arrange(pick({{colDate}}),.by_group = T)
             if (!is.null(.limit)) {
               # Mark the first non-missing value
-              tmp <- tmp %>% mutate(imputeSource=case_when(!is.na(indication) & is.na(lead(indication)) & row_number() != n() ~ date, .default = NA),
-                                    daysDiff = date - na.omit(imputeSource))
+              tmp <- tmp %>% mutate(imputeSource=case_when(!is.na(indication) & is.na(lead(indication)) & row_number() != n() ~ .data[[colDate]], .default = NA),
+                                    daysDiff = .data[[colDate]] - na.omit(imputeSource))
               tmp <- tmp %>% filter( daysDiff <= .limit) %>% select(!c(imputeSource,daysDiff))
             }
             # For individuals that only have one indication
             tmp <- tmp %>% mutate('{.name}' := case_when(!all(is.na(indication)) & countUnique(indication) == 1 & is.na(indication) ~ 1, .default=0))
             tmp <- tmp %>% filter(any(.data[[.name]] == 1))
             # Remove rows that are to be replaced
-            dta <- dta %>% anti_join(tmp, join_by(tid))
+            .data <- .data %>% anti_join(tmp, join_by(tid))
 
             # Replace missing with that indication
             tmp <- tmp %>% mutate(indication=case_when(.data[[.name]] == 1 ~ unique(na.omit(indication)), .default=indication))
-            dta <- dta %>% bind_rows(tmp) %>% arrange(tid)
+            .data <- .data %>% bind_rows(tmp) %>% arrange(tid)
 
-            dta %>% mutate('{.name}' := tidyr::replace_na(.data[[.name]], 0)) %>% select(!c(tid)) %>% ungroup()
+            .data %>% mutate('{.name}' := tidyr::replace_na(.data[[.name]], 0)) %>% ungroup()
           })
 
 #' Get indications for dispensed drug
@@ -536,21 +538,25 @@ setMethod('getDrugIndications', signature('dataRegister'),
             colIID <- getColumn(dta, 'individual')
             colDate <- getColumn(.data, 'dispensation_date')
             if (impute > 0) {
+              tmp2 <- imputeIndications(dta, .limit = impute)
               # Get all dispensations for individuals with missing indications and remove individuals which have all missing
-              tmp2 <- dta %>% filter(.data[[colIID]] %in% tmp[[colIID]]) %>% select(tid, indication, {{ colIID }}, {{ colDate }}) %>%
-                filter(!all(is.na(indication)), .by= {{ colIID }}) %>% arrange({{ colIID }}, {{ colDate }})
+              #tmp2 <- dta %>% filter(.data[[colIID]] %in% tmp[[colIID]]) %>% select(tid, indication, {{ colIID }}, {{ colDate }}) %>%
+              #  filter(!all(is.na(indication)), .by= {{ colIID }}) %>% arrange({{ colIID }}, {{ colDate }})
               # Keep only dispensations within the imputation limit
-              tmp2 <- tmp2 %>% addDiffDays(.data[[colDate]], .data[[colDate]], .name='ddays') %>% mutate(tidLag=case_when(ddays < impute ~ lag(tid), .default=NA))
-              tmp2 <- tmp2 %>% filter(ddays < impute | tid == lead(tidLag))
+              #tmp2 <- tmp2 %>% addDiffDays(.data[[colDate]], .data[[colDate]], .name='ddays') %>% mutate(tidLag=case_when(ddays < impute ~ lag(tid), .default=NA))
+              #tmp2 <- tmp2 %>% filter(ddays < impute | tid == lead(tidLag))
               # For individuals that only have one indication
-              tmp2 <- tmp2 %>% mutate(indicationSource = case_when(!all(is.na(indication)) & countUnique(indication) == 1 ~ 'drugRegister dispensations', .default=indicationSource) , .by={{ colIID }})
+              #tmp2 <- tmp2 %>% mutate(indicationSource = case_when(!all(is.na(indication)) & countUnique(indication) == 1 ~ 'drugRegister dispensations', .default=indicationSource) , .by={{ colIID }})
               # Replace missing with that indication
-              tmp2 <- tmp2 %>% filter(indicationSource == 'drugRegister dispensations') %>%
-                mutate(indication=case_when(indicationSource == 'drugRegister dispensations' ~ unique(na.omit(indication)), .default=indication), .by={{ colIID }})
-              tmp2 <- tmp %>% filter(tid %in% tmp2$tid) %>% select(!c(indication,indicationSource)) %>%
-                left_join(tmp2 %>% select(tid, indication,indicationSource))
+              #tmp2 <- tmp2 %>% filter(indicationSource == 'drugRegister dispensations') %>%
+              #  mutate(indication=case_when(indicationSource == 'drugRegister dispensations' ~ unique(na.omit(indication)), .default=indication), .by={{ colIID }})
+              #tmp2 <- tmp %>% filter(tid %in% tmp2$tid) %>% select(!c(indication,indicationSource)) %>%
+              #  left_join(tmp2 %>% select(tid, indication,indicationSource))
               # Add imputed indications
-              dta <- dta %>% filter(!tid %in% subset(tmp2, !is.na(indicationSource))$tid)
+              tmp2 <- tmp2 %>% filter(imputed == 1)
+              tmp <- tmp %>% anti_join(tmp2, join_by(tid))
+              dta <- dta %>% anti_join(tmp2, join_by(tid))
+              #dta <- dta %>% filter(!tid %in% subset(tmp2, !is.na(indicationSource))$tid)
               dta <- dta %>% bind_rows(tmp2)
             }
             pdArgs <- list(...)
