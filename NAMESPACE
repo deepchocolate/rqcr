@@ -112,7 +112,10 @@ importFrom(rlang,
   quo_get_expr,
   quos
 )
-importFrom(stats,ave)
+importFrom(stats,
+  ave,
+  na.omit
+)
 importFrom(stringi,
   "%s+%",
   stri_detect,

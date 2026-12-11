@@ -48,3 +48,10 @@ Config/roxygen2/version: 8.1.1
 Collate:
     'class-registerdata.R'
     'class-registerdata-methods.R'
+    'config.R'
+    'data-conversion.R'
+    'pdr.R'
+    'utils-data.R'
+    'utils-db.R'
+    'utils-stats.R'
+    'utils.R'

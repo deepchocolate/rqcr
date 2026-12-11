@@ -99,8 +99,10 @@ setMethod('summariseATC', signature('dataRegister'),
 #' @description
 #' Providing a simple imputation of the drug register. Currently only imputing individuals that have one indication among the non-missing.
 #'
+#' @importFrom stats na.omit
 #' @param .data A dataRegister object.
-#' @param limit Limit in days to impute.
+#' @param .limit Limit in days to impute.
+#' @param .name Name of column indicating imputed rows.
 #' @param ... Grouping columns.
 setGeneric('imputeIndications', function (.data, .limit=NULL, .name='imputed', ...) standardGeneric('imputeIndications'))
 setMethod('imputeIndications', signature('dataRegister'),
@@ -114,7 +116,7 @@ setMethod('imputeIndications', signature('dataRegister'),
             if (!is.null(.limit)) {
               # Mark the first non-missing value
               tmp <- tmp %>% mutate(imputeSource=case_when(!is.na(indication) & is.na(lead(indication)) & row_number() != n() ~ .data[[colDate]], .default = NA),
-                                    daysDiff = .data[[colDate]] - na.omit(imputeSource))
+                                    daysDiff = .data[[colDate]] - stats::na.omit(imputeSource))
               tmp <- tmp %>% filter( daysDiff <= .limit) %>% select(!c(imputeSource,daysDiff))
             }
             # For individuals that only have one indication

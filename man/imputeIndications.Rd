@@ -9,9 +9,11 @@ imputeIndications(.data, .limit = NULL, .name = "imputed", ...)
 \arguments{
 \item{.data}{A dataRegister object.}
 
-\item{...}{Grouping columns.}
+\item{.limit}{Limit in days to impute.}
 
-\item{limit}{Limit in days to impute.}
+\item{.name}{Name of column indicating imputed rows.}
+
+\item{...}{Grouping columns.}
 }
 \description{
 Providing a simple imputation of the drug register. Currently only imputing individuals that have one indication among the non-missing.
