@@ -45,3 +45,6 @@ License: MIT + file LICENSE
 VignetteBuilder: knitr
 LazyData: true
 Config/roxygen2/version: 8.1.1
+Collate:
+    'class-registerdata.R'
+    'class-registerdata-methods.R'

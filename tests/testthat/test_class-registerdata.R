@@ -94,6 +94,7 @@ test_that('drugRegister', {
 })
 
 test_that('imputeIndications', {
+  # Note that current functioning only imputes groups in which a single indication is availble.
   dta <- tibble(tid=1:8, iid=c(1,1,1,2,2,3,3,3),
                 date=c('2001-01-01','2001-02-01','2001-03-01','2020-01-01','2020-01-10','2021-03-01','2021-01-01','2021-01-10'),
                 indication=c('A',NA,NA, 'B','B','A','C',NA))
@@ -138,8 +139,6 @@ test_that('getDrugIndications', {
   # This should remain the same with imputation
   a <- a %>% mutate(dateDelivery=case_when(!isDate(dateDelivery) ~ NA, .default=dateDelivery), dateDelivery=lubridate::as_date(dateDelivery))
   tmp <- getDrugIndications(a, npr, impute=60)
-  #print('------------------------------>')
-  #print(tmp)
   expect_equal(tmp$tid, c(1:8))
   expect_equal(tmp$indication, c('F90','P81','F14','P70','F90','F90',NA,'F30'))
   expect_equal(tmp$indicationSource, c(rep('drugRegister', 4), 'patientRegister (argument 2)', 'drugRegister',NA,'drugRegister'))
@@ -174,7 +173,6 @@ test_that('getDrugIndications', {
   expect_equal(tmp, drugRegister(tmpExp))
 
   tmp <- getDrugIndications(a, pd2, b, diagnoses=c('F90'))
-  #print(tmp)
   expect_equal(tmp$tid, 1:8)
   expect_equal(tmp$indicationSource, c(rep('drugRegister', 4), 'patientRegister (argument 2)', 'drugRegister', NA, 'drugRegister'))
   tmp <- tmp %>% filter(tid %in% c(5)) %>% select(IID, indicationSource, indication)
