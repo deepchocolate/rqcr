@@ -136,8 +136,13 @@ setMethod('imputeIndications', signature('dataRegister'),
 #' @export
 #' @importFrom data.table as.data.table is.data.table as.IDate
 #' @name getDrugIndications
-#' @param .data A dataRegister object.
-#' @param ... Patient data with diagnoses. Priority will be given in order of appearance
+#' @description
+#' `getDrugIndications` provides an algorithm to derive likely indications for non-reimbursed medication dispensations
+#' in drug register data. Likely indications are sourced from (1) temporally adjacent dispensations with indications if requested,
+#' and (2) diagnoses in patient registers.
+#'
+#' @param .data A dataRegister object of type `drugRegister`.
+#' @param ... Patient data with diagnoses. Priority will be given in order of appearance. All data passed should be of class `dataRegister` and type `patientRegister`.
 #' @param impute Whether to impute indications from an individuals adjacent dispensations.
 #' @param days Either the maximum days passed from diagnosis to dispensation or a minimum and a maximum. The minimum to also include diagnoses after dispensation date, e.g. `c(-10, 10)` for 10 days after/before.
 #' @param diagnoses Restrict diagnoses in patient data sources to these.
@@ -213,6 +218,7 @@ setMethod('getDrugIndications', signature('dataRegister'),
                 tmp2 <- tmp2 %>% filter(dateDiff %in% range(days[1], days[2]))
               }
               if (nrow(tmp2) == 0) next
+              # Take the diagnosis in closest proximity to the dispensation
               tmp2 <- tmp2 %>% filter(abs(dateDiff) == min(dateDiff), .by={{ colIID }})
               if (countUnique(tmp2, tid) != nrow(tmp2)) warning('Multiple potential indications found for at least 1 individual')
               tmp2 <- tmp2 %>% mutate(indication= .data[[colDiagsPd]], indicationSource=glue::glue('{registerType(pd)} (argument {1+.i})'))
