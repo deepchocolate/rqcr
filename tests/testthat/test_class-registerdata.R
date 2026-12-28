@@ -1,19 +1,62 @@
+test_that('dataRegister class', {
+  a <- drugRegister(FILE_NO_DR)
+  expect_true(is.dataRegister(a))
+  expect_false(is.dataRegister(tibble(A=1:3)))
+  # check ways of setting
+  setColumns(a, IID=Lopenummer_NPR)
+  expect_equal(getColumn(a, 'IID'), 'Lopenummer_NPR')
+  unsetColumns(a, IID)
+  expect_error(getColumn(a, 'IID'))
+
+  # Check attributes
+  expect_equal(registerType(a), 'drugRegister')
+  a <- a %>% mutate(abc=1)
+  expect_equal(registerType(a), 'drugRegister')
+  expect_equal(class(a), c("dataRegister", "data.table", "data.frame"))
+  expect_error(getColumn(a, 'IID'))
+  col1 <- colnames(a)
+  # Columns are renamed here due to the configuration file
+  a <- configure(a, 'data/no-drug-register.yaml')
+  col2 <- colnames(a)
+  expect_equal(length(col1), length(col2))
+  expect_equal(getColumn(a, 'individual'), 'IID')
+  expect_equal(class(a), c("dataRegister", "data.table", "data.frame"))
+
+  ### Perform tests to ensure that class attributes are preserved
+  # Class is preserved with bind_rows
+  a <- drugRegister(tibble(A=1:3, B=1))
+  expect_equal(class(a), c('dataRegister', 'tbl_df', 'tbl', 'data.frame'))
+  a <- a %>% bind_rows(data.frame(A=4,B=2))
+  expect_equal(class(a), c('dataRegister', 'tbl_df', 'tbl', 'data.frame'))
+  a <- data.frame(A=1:3, B=1)
+  b <- drugRegister(a)
+  b <- left_join(b, tibble(A=1,C=2), join_by(A))
+  expect_equal(class(b), c('dataRegister', 'data.frame'))
+  b <- b %>% mutate(D=2)
+  expect_equal(class(b), c('dataRegister', 'data.frame'))
+  b <- b %>% arrange(desc(A))
+  expect_equal(class(b), c('dataRegister', 'data.frame'))
+  b <- b %>% filter(A==1)
+  expect_equal(class(b), c('dataRegister', 'data.frame'))
+  a <- drugRegister(a)
+  a <- logCheckpoint(a, 'Test', 1, 'Test')
+  expect_equal(class(a), c('dataRegister', 'data.frame'))
+  # Grouping
+  a <- a %>% arrange(A) %>% group_by(A)
+  expect_equal(class(a), c('dataRegister', 'grouped_df','tbl_df', 'tbl', 'data.frame'))
+  a <- a %>% ungroup()
+  expect_equal(class(a), c('dataRegister', 'tbl_df', 'tbl', 'data.frame'))
+  expect_error(getLog(a))
+})
+
 test_that('drugRegister', {
   a <- drugRegister(FILE_NO_DR)
   expect_equal(class(a), c("dataRegister", "data.table", "data.frame"))
   logCheckpoint(a, 'Test', 1, 'Test')
   logReset(a)
-  # Check attributes
-  a <- drugRegister(a)
-  expect_equal(registerType(a), 'drugRegister')
-  a <- a %>% mutate(abc=1)
-  expect_equal(registerType(a), 'drugRegister')
-  expect_equal(class(a), c("dataRegister", "data.table", "data.frame"))
 
-  expect_error(getColumn(a, 'IID'))
   a <- configure(a, 'data/no-drug-register.yaml')
-  expect_equal(getColumn(a, 'individual'), 'IID')
-  expect_equal(class(a), c("dataRegister", "data.table", "data.frame"))
+
   # Logging
   expect_equal(getLog(a), NULL)
   a <- logExclusion(a, 'Individual', 1, 'Dislike')
@@ -27,9 +70,7 @@ test_that('drugRegister', {
   expect_equal(class(a), c("dataRegister", "data.table", "data.frame"))
   b <- applyExclusions(a, F)
   expect_equal(class(b), c('dataRegister',"data.table", "data.frame"))
-  # FIX
-  #expect_equal(class(a), c("dataRegister", "data.table", "data.frame"))
-  class(a) <- c('dataRegister', class(a))
+  expect_equal(class(a), c("dataRegister", "data.table", "data.frame"))
 
   expect_equal(nrow(b), nrow(a) - 1)
   expect_false('I1' %in% b$IID)
@@ -64,33 +105,6 @@ test_that('drugRegister', {
   a <- setColumn(a, 'dispensation_days', 'days')
   periods <- getMergedPeriods(a)
   expect_equal(periods, tibble(id=c(1,1,2), date=c('2000-01-01','2000-01-10','2020-12-30'), days=c(8,4,6)))
-
-
-  ### Illustrate some issues with certain operations, notable change of class when grouping in dplyr
-  # Class is preserved with bind_rows
-  a <- drugRegister(tibble(A=1:3, B=1))
-  expect_equal(class(a), c('dataRegister', 'tbl_df', 'tbl', 'data.frame'))
-  a <- a %>% bind_rows(data.frame(A=4,B=2))
-  expect_equal(class(a), c('dataRegister', 'tbl_df', 'tbl', 'data.frame'))
-  a <- data.frame(A=1:3, B=1)
-  b <- drugRegister(a)
-  b <- left_join(b, tibble(A=1,C=2), join_by(A))
-  expect_equal(class(b), c('dataRegister', 'data.frame'))
-  b <- b %>% mutate(D=2)
-  expect_equal(class(b), c('dataRegister', 'data.frame'))
-  b <- b %>% arrange(desc(A))
-  expect_equal(class(b), c('dataRegister', 'data.frame'))
-  b <- b %>% filter(A==1)
-  expect_equal(class(b), c('dataRegister', 'data.frame'))
-  a <- drugRegister(a)
-  a <- logCheckpoint(a, 'Test', 1, 'Test')
-  expect_equal(class(a), c('dataRegister', 'data.frame'))
-  # Class and its attributes is lost when using group by
-  a <- a %>% arrange(A) %>% group_by(A)
-  expect_equal(class(a), c('dataRegister', 'grouped_df','tbl_df', 'tbl', 'data.frame'))
-  a <- a %>% ungroup()
-  expect_equal(class(a), c('dataRegister', 'tbl_df', 'tbl', 'data.frame'))
-  expect_error(getLog(a))
 })
 
 test_that('imputeIndications', {

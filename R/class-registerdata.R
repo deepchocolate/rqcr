@@ -357,6 +357,28 @@ setMethod('setColumn', signature('dataRegister', 'character', 'character'),
             .data
           })
 
+#' @export
+#' @rdname rqcr-columns
+#' @param ... Pairs of `identifier = column`
+setGeneric('setColumns', function (.data, ...) standardGeneric('setColumns'))
+#' @rdname rqcr-columns
+setMethod('setColumns', signature('dataRegister'),
+          function (.data, ...) {
+            args <- rlang::enquos(...)
+            for (x in names(args)) {
+              setColumn(.data, x, as_label(args[[x]]))
+            }
+          })
+
+setGeneric('unsetColumns', function (.data, ...) standardGeneric('unsetColumns'))
+setMethod('unsetColumns', signature('dataRegister'),
+          function (.data, ...) {
+            ids <- getMeta(.data, 'identifiers')
+            args <- rlang::enquos(...)
+            for (x in args) ids[[as_label(x)]] <- NULL
+            updateMeta(.data, 'identifiers', ids)
+          })
+
 #' Configure a `dataRegister` object
 #' @export
 #' @name configure
