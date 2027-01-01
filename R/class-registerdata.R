@@ -325,6 +325,14 @@ setMethod('patientRegister', signature('data.frame', 'character'),
 setMethod('patientRegister', signature('data.frame', 'missing'),
           function (x) dataRegister(x, 'patientRegister'))
 
+#' Check valid identifiers
+setGeneric('identifiers', function (.data) standardGeneric('identifiers'))
+setMethod('identifiers', signature('dataRegister'),
+          function (.data) {
+            rt <- registerType(.data)
+            configRQCR('identifiers', rt)
+          })
+
 #' Get/set columns for dataRegister methods
 #'
 #' @description
@@ -353,7 +361,7 @@ setGeneric('setColumn', function (.data, name, column) standardGeneric('setColum
 #' @rdname rqcr-columns
 setMethod('setColumn', signature('dataRegister', 'character', 'character'),
           function (.data, name, column) {
-            if (!name %in% RQCRidentifiers()) stop(name, ' is not a valid name of an identifier. Potential identifiers: ', paste0(RQCRidentifiers(), collapse=', '))
+            if (!name %in% identifiers(.data)) stop(name, ' is not a valid name of an identifier. Potential identifiers: ', paste0(identifiers(.data), collapse=', '))
             cols <- getMeta(.data, 'identifiers')
             cols[[name]] <- column
             updateMeta(.data, 'identifiers', cols)
@@ -369,8 +377,8 @@ setMethod('setColumns', signature('dataRegister'),
           function (.data, ...) {
             args <- rlang::enquos(...)
             nms <- names(args)
-            diffnms <- setdiff(nms, RQCRidentifiers())
-            if (length(diffnms)) stop(paste0(diffnms, collapse=', '), ' are not a valid names of identifiers. Potential identifiers: ', paste0(RQCRidentifiers(), collapse=', '))
+            diffnms <- setdiff(nms, identifiers(.data))
+            if (length(diffnms)) stop(paste0(diffnms, collapse=', '), ' are not a valid names of identifiers. Potential identifiers: ', paste0(identifiers(.data), collapse=', '))
             for (x in nms) {
               setColumn(.data, x, as_label(args[[x]]))
             }
