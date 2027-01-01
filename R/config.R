@@ -2,6 +2,8 @@
 .pkg_env <- new.env()
 .pkg_env$updateCases = list(warnings=F)
 .pkg_env$txtNPercent <- list(maxPercent=F)
+# These are valid identifiers in the configuration
+.pkg_env$identifiers <- c('individual', 'dispensation_date', 'dispensation_days', 'code_atc', 'code_indication')
 
 # For compatibility with older versions of dplyr
 .dplyrExports <- getNamespaceExports('dplyr')
@@ -32,4 +34,12 @@ setMethod('configRQCR', signature('character', 'character', 'missing'),
           function (what, setting) {
             .pkg_env[[what]][[setting]]
           })
-
+#' @rdname configRQCR
+setMethod('configRQCR', signature('character', 'missing', 'missing'),
+          function (what) {
+            .pkg_env[[what]]
+          })
+# To return the valid identifiers for columns
+RQCRidentifiers <- function () {
+  configRQCR('identifiers')
+}

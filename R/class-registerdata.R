@@ -9,7 +9,7 @@ dataRegister <- function (x, register) {
   cl <- 'dataRegister'
   cls <- class(x)
   if (!cl %in% cls) cls <- c(cl, cls)
-  o <- structure(x, register=register, class=cls)
+  o <- structure(x, rqcr=list(register=register), class=cls)
   meta <- getMeta(o)
   if (!is.list(meta)) setMeta(o, list(identifiers=NULL, logs=NULL, exclusion=NULL))
   o
@@ -20,7 +20,7 @@ dataRegister <- function (x, register) {
 #' @export
 `[.dataRegister` <- function(x, ...) {
   # Save the original custom attribute
-  saved_attr <- attr(x, "register")
+  saved_attr <- attr(x, "rqcr")
   xcl <- class(x)
 
   # Re-apply the class and attribute if the result is still a data.frame
@@ -32,16 +32,16 @@ dataRegister <- function (x, register) {
     cl[[1]] <- quote(`[`)
     res <- eval(cl, envir=parent.frame())
     setattr(x, 'class', xcl)
-    setattr(x, 'register', saved_attr)
+    setattr(x, 'rqcr', saved_attr)
     if (is.data.frame(res)) {
       setDT(res)
       setattr(res, 'class', xcl)
-      setattr(res, "register", saved_attr)
+      setattr(res, "rqcr", saved_attr)
     }
   } else {
     res <- NextMethod('[')
     if (is.data.frame(res)) {
-      attr(res, "register") <- saved_attr
+      attr(res, "rqcr") <- saved_attr
       class(res) <- xcl
     }
   }
@@ -54,9 +54,9 @@ dataRegister <- function (x, register) {
 #' @exportS3Method dplyr::dplyr_reconstruct
 dplyr_reconstruct.dataRegister <- function(data, template) {
   class(data) <- union(class(template), class(data))
-  attr(data, 'register') <- attr(template, 'register')
+  attr(data, 'rqcr') <- attr(template, 'rqcr')
   if (inherits(template, "data.table")) {
-    setattr(data, "register", attr(template, 'register'))
+    setattr(data, "rqcr", attr(template, 'rqcr'))
   }
   data
 }
@@ -64,11 +64,11 @@ dplyr_reconstruct.dataRegister <- function(data, template) {
 #' @importFrom data.table setattr setDT
 #' @exportS3Method dplyr::dplyr_col_modify
 dplyr_col_modify.dataRegister <- function (data, cols) {
-  sattr <- attr(data, 'register')
+  sattr <- attr(data, 'rqcr')
   isdt <- inherits(data, 'data.table')
   res <- NextMethod('dplyr_col_modify')
   if (isdt) setDT(data)
-  setattr(res, 'register', sattr)
+  setattr(res, 'rqcr', sattr)
   res
 }
 
@@ -76,7 +76,7 @@ dplyr_col_modify.dataRegister <- function (data, cols) {
 #' @exportS3Method dplyr::dplyr_row_slice
 dplyr_row_slice.dataRegister <- function(data, i, ...) {
   # Call standard data.frame row slicing
-  sattr <- attr(data, 'register')
+  sattr <- attr(data, 'rqcr')
   cls <- class(data)
   isdt <- inherits(data, 'data.table')
   res <- NextMethod("dplyr_row_slice")
@@ -84,7 +84,7 @@ dplyr_row_slice.dataRegister <- function(data, i, ...) {
     setDT(data)
     setattr(data, 'class', cls)
   }
-  setattr(res, 'register', sattr)
+  setattr(res, 'rqcr', sattr)
   res
 }
 
@@ -122,15 +122,16 @@ setGeneric('registerType', function (.data) standardGeneric('registerType'))
 #' @rdname registerType
 setMethod('registerType', signature('dataRegister'),
           function (.data) {
-            attr(.data, 'register')
+            o <- attr(.data, 'rqcr')
+            if (!is.list(o)) stop('RQCR attribute not found')
+            o$register
           })
 
 # Get object stored under name
 setGeneric('getMeta', function (.data, name=NULL) standardGeneric('getMeta'))
 setMethod('getMeta', signature('dataRegister'),
           function (.data, name=NULL) {
-            rg <- attr(.data, 'register')
-            if (!is.character(rg)) stop('Register attribute not found')
+            rg <- registerType(.data)
             o <- get(rg, envir=.metaVault)
             if (!is.null(name)) o <- o[[name]]
             o
@@ -145,7 +146,8 @@ setMethod('updateMeta', signature('dataRegister', 'character'),
 setGeneric('setMeta', function (.data, value) standardGeneric('setMeta'))
 setMethod('setMeta', signature('dataRegister', 'list'),
           function (.data, value) {
-            assign(attr(.data, 'register'), value, envir=.metaVault)
+            rg <- registerType(.data)
+            assign(rg, value, envir=.metaVault)
           })
 
 logMessage <- function (action, what, statistic, description, df=NULL) {
@@ -346,11 +348,12 @@ setMethod('getColumn', signature('dataRegister', 'character'),
 
 #' @export
 #' @rdname rqcr-columns
-#' @param column The column in data.
+#' @param column The column name in data.
 setGeneric('setColumn', function (.data, name, column) standardGeneric('setColumn'))
 #' @rdname rqcr-columns
 setMethod('setColumn', signature('dataRegister', 'character', 'character'),
           function (.data, name, column) {
+            if (!name %in% RQCRidentifiers()) stop(name, ' is not a valid name of an identifier. Potential identifiers: ', paste0(RQCRidentifiers(), collapse=', '))
             cols <- getMeta(.data, 'identifiers')
             cols[[name]] <- column
             updateMeta(.data, 'identifiers', cols)
@@ -365,7 +368,10 @@ setGeneric('setColumns', function (.data, ...) standardGeneric('setColumns'))
 setMethod('setColumns', signature('dataRegister'),
           function (.data, ...) {
             args <- rlang::enquos(...)
-            for (x in names(args)) {
+            nms <- names(args)
+            diffnms <- setdiff(nms, RQCRidentifiers())
+            if (length(diffnms)) stop(paste0(diffnms, collapse=', '), ' are not a valid names of identifiers. Potential identifiers: ', paste0(RQCRidentifiers(), collapse=', '))
+            for (x in nms) {
               setColumn(.data, x, as_label(args[[x]]))
             }
           })

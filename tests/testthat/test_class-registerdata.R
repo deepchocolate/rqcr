@@ -1,9 +1,12 @@
 test_that('dataRegister class', {
   a <- drugRegister(FILE_NO_DR)
+  expect_contains(names(attributes(a)), c('rqcr'))
   expect_true(is.dataRegister(a))
   expect_false(is.dataRegister(tibble(A=1:3)))
   # check ways of setting column references
+  expect_error(setColumns(a, individual=Lopenummer_NPR, individuall=abc))
   setColumns(a, individual=Lopenummer_NPR)
+  expect_error(setColumn(a, 'individuall', 'Lopenummer_NPR'))
   expect_equal(getColumn(a, 'individual'), 'Lopenummer_NPR')
   unsetColumns(a, individual)
   expect_error(getColumn(a, 'individual'))
@@ -131,7 +134,6 @@ test_that('imputeIndications', {
 test_that('getDrugIndications', {
   ### Get indications
   a <- drugRegister(FILE_NO_DR, 'data/no-drug-register.yaml')
-  expect_contains(names(attributes(a)), c('register'))
   # FIX: Why is it already renamed?
   a <- renameColumns(a, NO_NAMES$DRUG_REGISTER$Norwegian, NO_NAMES$DRUG_REGISTER$Delivery)
   expect_equal(registerType(a), 'drugRegister')
