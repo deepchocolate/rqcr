@@ -2,11 +2,11 @@ test_that('dataRegister class', {
   a <- drugRegister(FILE_NO_DR)
   expect_true(is.dataRegister(a))
   expect_false(is.dataRegister(tibble(A=1:3)))
-  # check ways of setting
-  setColumns(a, IID=Lopenummer_NPR)
-  expect_equal(getColumn(a, 'IID'), 'Lopenummer_NPR')
-  unsetColumns(a, IID)
-  expect_error(getColumn(a, 'IID'))
+  # check ways of setting column references
+  setColumns(a, individual=Lopenummer_NPR)
+  expect_equal(getColumn(a, 'individual'), 'Lopenummer_NPR')
+  unsetColumns(a, individual)
+  expect_error(getColumn(a, 'individual'))
 
   # Check attributes
   expect_equal(registerType(a), 'drugRegister')

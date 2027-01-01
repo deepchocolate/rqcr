@@ -359,7 +359,7 @@ setMethod('setColumn', signature('dataRegister', 'character', 'character'),
 
 #' @export
 #' @rdname rqcr-columns
-#' @param ... Pairs of `identifier = column`
+#' @param ... Pairs of `identifier = column`.
 setGeneric('setColumns', function (.data, ...) standardGeneric('setColumns'))
 #' @rdname rqcr-columns
 setMethod('setColumns', signature('dataRegister'),
@@ -370,7 +370,11 @@ setMethod('setColumns', signature('dataRegister'),
             }
           })
 
+#' @export
+#' @rdname rqcr-columns
+#' ... Identifiers to unset.
 setGeneric('unsetColumns', function (.data, ...) standardGeneric('unsetColumns'))
+#' @rdname rqcr-columns
 setMethod('unsetColumns', signature('dataRegister'),
           function (.data, ...) {
             ids <- getMeta(.data, 'identifiers')
