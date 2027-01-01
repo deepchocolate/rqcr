@@ -326,6 +326,7 @@ setMethod('patientRegister', signature('data.frame', 'missing'),
           function (x) dataRegister(x, 'patientRegister'))
 
 #' Check valid identifiers
+#' @param .data A dataRegister object.
 setGeneric('identifiers', function (.data) standardGeneric('identifiers'))
 setMethod('identifiers', signature('dataRegister'),
           function (.data) {
@@ -386,7 +387,7 @@ setMethod('setColumns', signature('dataRegister'),
 
 #' @export
 #' @rdname rqcr-columns
-#' ... Identifiers to unset.
+#' @param ... Identifiers to unset.
 setGeneric('unsetColumns', function (.data, ...) standardGeneric('unsetColumns'))
 #' @rdname rqcr-columns
 setMethod('unsetColumns', signature('dataRegister'),

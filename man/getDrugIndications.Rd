@@ -10,9 +10,9 @@ getDrugIndications(.data, ..., impute = 0, days = NULL, diagnoses = NULL)
 \S4method{getDrugIndications}{dataRegister}(.data, ..., impute = 0, days = NULL, diagnoses = NULL)
 }
 \arguments{
-\item{.data}{A dataRegister object.}
+\item{.data}{A dataRegister object of type \code{drugRegister}.}
 
-\item{...}{Patient data with diagnoses. Priority will be given in order of appearance}
+\item{...}{Patient data with diagnoses. Priority will be given in order of appearance. All data passed should be of class \code{dataRegister} and type \code{patientRegister}.}
 
 \item{impute}{Whether to impute indications from an individuals adjacent dispensations.}
 
@@ -21,5 +21,7 @@ getDrugIndications(.data, ..., impute = 0, days = NULL, diagnoses = NULL)
 \item{diagnoses}{Restrict diagnoses in patient data sources to these.}
 }
 \description{
-Get indications for dispensed drug
+\code{getDrugIndications} provides an algorithm to derive likely indications for non-reimbursed medication dispensations
+in drug register data. Likely indications are sourced from (1) temporally adjacent dispensations with indications if requested,
+and (2) diagnoses in patient registers.
 }

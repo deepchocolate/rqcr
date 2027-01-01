@@ -86,13 +86,13 @@ setMethod('renameColumns', signature('data.frame', 'character', 'character'),
             renameColumnsMap(.data, colsNew, colsRename, verbose=verbose)
           })
 
-setGeneric('summariseATC', function (x, ...) standardGeneric('summariseATC'))
+setGeneric('summariseATC', function (.data, ...) standardGeneric('summariseATC'))
 setMethod('summariseATC', signature('dataRegister'),
-          function (x) {
+          function (.data) {
             idCol <- getColumn(.data, 'individual')
             dateCol <- getColumn(.data, 'dispensation_date')
             atcCol <- getColumn(.data, 'code_atc')
-            x %>% group_by(!!as.name(atcCol)) %>% summarise(N=n(), Individuals=length(unique(.data[[idCol]])), First=min(.data[[dateCol]]), Last=max(.data[[dateCol]]))
+            .data %>% group_by(!!as.name(atcCol)) %>% summarise(N=n(), Individuals=length(unique(.data[[idCol]])), First=min(.data[[dateCol]]), Last=max(.data[[dateCol]]))
           })
 
 #' Impute indications in the drug register
@@ -193,12 +193,9 @@ setMethod('getDrugIndications', signature('dataRegister'),
             argNames <- sapply(argNames, deparse)
             for (.i in 1:length(argNames) ) {
               pd <- args[[.i]]
-              if (!is.dataRegister(pd)) {
-                warning(glue::glue('Argument "{argNames[.i]}" is not of class dataRegister. Skipping...'))
-                next
-              }
+              if (!is.dataRegister(pd)) stop(glue::glue('Argument "{argNames[.i]}" is not of class dataRegister.'))
               rtype <- registerType(pd)
-              if (rtype != 'patientRegister') stop('Data passed in `...` should be of type patientRegister. Received ', rtype)
+              if (rtype != 'patientRegister') stop(glue::glue('Argument "{argNames[.i]}" should be of type patientRegister. Received {rtype}'))
               colIIDpd <- getColumn(pd, 'individual')
               colDiagsPd <- getColumn(pd, 'diagnosis')
               colDatePd <- getColumn(pd, 'date')

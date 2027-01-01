@@ -95,6 +95,8 @@ test_that('drugRegister', {
   a <- a %>% indexObservations(IID, .nameMax='I')
   expect_equal(a$i, c(1,1,1,2,1,1,2,3))
   expect_equal(a$I, c(1,1,2,2,1,3,3,3))
+  res <- summariseATC(a)
+  expect_true(is_tibble(res))
   ### Merge periods
   a <- subset(a, dateDelivery != 'x')
   expect_equal(getMergedPeriods(a), tibble(IID=c('I1','I2','I3','I4','I5','I5','I5'), date=c('2024-12-31','2025-01-03','2025-01-03','2020-05-30', '2018-06-30','2018-08-05','2018-07-01'),
@@ -147,7 +149,7 @@ test_that('getDrugIndications', {
   expect_equal(registerType(npr), 'patientRegister')
   expect_equal(getColumn(npr, 'individual'), 'lopenr')
   expect_error(getDrugIndications(npr), 'The first argument should be of type drugRegister. Received patientRegister')
-  expect_error(getDrugIndications(a, a), 'Data passed in `...` should be of type patientRegister. Received drugRegister')
+  expect_error(getDrugIndications(a, a), 'Argument "a" should be of type patientRegister. Received drugRegister')
   tmp <- getDrugIndications(a, npr)
   #print(tmp)
   expect_equal(tmp$indication, c('F90','P81','F14','P70','F90','F90',NA,'F30'))
@@ -174,10 +176,7 @@ test_that('getDrugIndications', {
   # Add another source (the filtering performed above causes the npr object to loose attributes)
   pd2 <- patientRegister(FILE_NO_NPR, 'data/no-patient-register.yaml')
   b <- tibble(A=1:20)
-  expect_warning(tmp <- getDrugIndications(a, pd2, b, impute=60), 'Argument "b" is not of class dataRegister. Skipping...')
-  expect_equal(tmp$tid, c(1:8))
-  expect_equal(tmp$indication, c('F90','P81','F14','P70','F90','F90',NA,'F30'))
-  expect_equal(tmp$indicationSource, c(rep('drugRegister', 4), 'patientRegister (argument 2)','drugRegister',NA,'drugRegister'))
+  expect_error(tmp <- getDrugIndications(a, pd2, b, impute=60), 'Argument "b" is not of class dataRegister.')
   b <- tibble(lopenr=c('I5','I2'), diagnos=c('F30','E10'), dato=c('2018-08-01','2025-01-01'))
   b <- patientRegister(b)
 

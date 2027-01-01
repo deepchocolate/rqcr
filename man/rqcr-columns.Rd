@@ -6,6 +6,10 @@
 \alias{getColumn,dataRegister,character-method}
 \alias{setColumn}
 \alias{setColumn,dataRegister,character,character-method}
+\alias{setColumns}
+\alias{setColumns,dataRegister-method}
+\alias{unsetColumns}
+\alias{unsetColumns,dataRegister-method}
 \title{Get/set columns for dataRegister methods}
 \usage{
 getColumn(.data, name)
@@ -15,13 +19,23 @@ getColumn(.data, name)
 setColumn(.data, name, column)
 
 \S4method{setColumn}{dataRegister,character,character}(.data, name, column)
+
+setColumns(.data, ...)
+
+\S4method{setColumns}{dataRegister}(.data, ...)
+
+unsetColumns(.data, ...)
+
+\S4method{unsetColumns}{dataRegister}(.data, ...)
 }
 \arguments{
 \item{.data}{A dataRegister object.}
 
 \item{name}{Name of the column identifier.}
 
-\item{column}{The column in data.}
+\item{column}{The column name in data.}
+
+\item{...}{Identifiers to unset.}
 }
 \description{
 Set and get column identifiers used by \code{dataRegister} class methods. These identifiers
