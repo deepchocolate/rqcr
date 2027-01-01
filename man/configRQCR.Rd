@@ -4,6 +4,7 @@
 \alias{configRQCR}
 \alias{configRQCR,character,character,ANY-method}
 \alias{configRQCR,character,character,missing-method}
+\alias{configRQCR,character,missing,missing-method}
 \title{Configure RQCR}
 \usage{
 configRQCR(what, setting, value)
@@ -11,6 +12,8 @@ configRQCR(what, setting, value)
 \S4method{configRQCR}{character,character,ANY}(what, setting, value)
 
 \S4method{configRQCR}{character,character,missing}(what, setting)
+
+\S4method{configRQCR}{character,missing,missing}(what)
 }
 \arguments{
 \item{what}{What to configure.}

@@ -9,18 +9,85 @@ dataRegister <- function (x, register) {
   cl <- 'dataRegister'
   cls <- class(x)
   if (!cl %in% cls) cls <- c(cl, cls)
-  o <- structure(x, register=register, class=cls)
+  o <- structure(x, rqcr=list(register=register), class=cls)
   meta <- getMeta(o)
   if (!is.list(meta)) setMeta(o, list(identifiers=NULL, logs=NULL, exclusion=NULL))
   o
 }
 
+# If a data.frame is passed
+#' @importFrom data.table setattr setDT is.data.table
+#' @export
+`[.dataRegister` <- function(x, ...) {
+  # Save the original custom attribute
+  saved_attr <- attr(x, "rqcr")
+  xcl <- class(x)
+
+  # Re-apply the class and attribute if the result is still a data.frame
+  if (is.data.table(x)) {
+    setattr(x, 'class', setdiff(xcl, 'dataRegister'))
+    on.exit(setattr(x, "class", xcl), add = TRUE)
+    cl <- match.call()
+    #cl[[1]] <- quote(data.table:::`[.data.table`)
+    cl[[1]] <- quote(`[`)
+    res <- eval(cl, envir=parent.frame())
+    setattr(x, 'class', xcl)
+    setattr(x, 'rqcr', saved_attr)
+    if (is.data.frame(res)) {
+      setDT(res)
+      setattr(res, 'class', xcl)
+      setattr(res, "rqcr", saved_attr)
+    }
+  } else {
+    res <- NextMethod('[')
+    if (is.data.frame(res)) {
+      attr(res, "rqcr") <- saved_attr
+      class(res) <- xcl
+    }
+  }
+  return(res)
+}
+
 # This is mainly for attributes so has little effect at the moment
+#' @importFrom data.table setattr
+#' @export
 #' @exportS3Method dplyr::dplyr_reconstruct
 dplyr_reconstruct.dataRegister <- function(data, template) {
   class(data) <- union(class(template), class(data))
+  attr(data, 'rqcr') <- attr(template, 'rqcr')
+  if (inherits(template, "data.table")) {
+    setattr(data, "rqcr", attr(template, 'rqcr'))
+  }
   data
 }
+
+#' @importFrom data.table setattr setDT
+#' @exportS3Method dplyr::dplyr_col_modify
+dplyr_col_modify.dataRegister <- function (data, cols) {
+  sattr <- attr(data, 'rqcr')
+  isdt <- inherits(data, 'data.table')
+  res <- NextMethod('dplyr_col_modify')
+  if (isdt) setDT(data)
+  setattr(res, 'rqcr', sattr)
+  res
+}
+
+#' @importFrom data.table setattr setDT
+#' @exportS3Method dplyr::dplyr_row_slice
+dplyr_row_slice.dataRegister <- function(data, i, ...) {
+  # Call standard data.frame row slicing
+  sattr <- attr(data, 'rqcr')
+  cls <- class(data)
+  isdt <- inherits(data, 'data.table')
+  res <- NextMethod("dplyr_row_slice")
+  if (isdt) {
+    setDT(data)
+    setattr(data, 'class', cls)
+  }
+  setattr(res, 'rqcr', sattr)
+  res
+}
+
 
 #' @exportS3Method dplyr::group_by
 group_by.dataRegister <- function (.data, ..., .add, .drop) {
@@ -38,13 +105,33 @@ ungroup.dataRegister <- function (x, ...) {
 
 setOldClass(c('dataRegister', 'data.table','data.frame', 'tibble'))
 
+#' Test if object is of class `dataRegister`
+#' @export
+#' @param x Anything to test
+#' @return TRUE or FALSE
+is.dataRegister <- function (x) {
+  'dataRegister' %in% class(x)
+}
+
 ### Functions to interact with the metadata
+#' Get register type
+#' @name registerType
+#' @export
+#' @param .data Data of class dataRegister
+setGeneric('registerType', function (.data) standardGeneric('registerType'))
+#' @rdname registerType
+setMethod('registerType', signature('dataRegister'),
+          function (.data) {
+            o <- attr(.data, 'rqcr')
+            if (!is.list(o)) stop('RQCR attribute not found')
+            o$register
+          })
+
 # Get object stored under name
 setGeneric('getMeta', function (.data, name=NULL) standardGeneric('getMeta'))
 setMethod('getMeta', signature('dataRegister'),
           function (.data, name=NULL) {
-            rg <- attr(.data, 'register')
-            if (!is.character(rg)) stop('Register attribute not found')
+            rg <- registerType(.data)
             o <- get(rg, envir=.metaVault)
             if (!is.null(name)) o <- o[[name]]
             o
@@ -59,7 +146,8 @@ setMethod('updateMeta', signature('dataRegister', 'character'),
 setGeneric('setMeta', function (.data, value) standardGeneric('setMeta'))
 setMethod('setMeta', signature('dataRegister', 'list'),
           function (.data, value) {
-            assign(attr(.data, 'register'), value, envir=.metaVault)
+            rg <- registerType(.data)
+            assign(rg, value, envir=.metaVault)
           })
 
 logMessage <- function (action, what, statistic, description, df=NULL) {
@@ -178,6 +266,8 @@ setMethod('getLog', signature('dataRegister'),
             getMeta(x, 'logs')
           })
 
+### DRUG REGISTER
+
 #' Create object for the drug register
 #' @name drugRegister
 #' @export
@@ -206,6 +296,44 @@ setMethod('drugRegister', signature('data.frame', 'character'),
 setMethod('drugRegister', signature('data.frame', 'missing'),
           function (x) dataRegister(x, 'drugRegister'))
 
+### PATIENT REGISTER
+#' Create object for a patient register
+#' @name patientRegister
+#' @export
+#' @param x Register input: a file or tabular data.
+#' @param config A configuration file in YAML format.
+setGeneric('patientRegister', function (x, config) standardGeneric('patientRegister'))
+#' @rdname patientRegister
+setMethod('patientRegister', signature('character', 'character'),
+          function (x, config) {
+            x <- patientRegister(x)
+            configure(x, config)
+          })
+#' @rdname patientRegister
+setMethod('patientRegister', signature('character', 'missing'),
+          function (x) {
+            x <- data.table::fread(x)
+            patientRegister(x)
+          })
+#' @rdname patientRegister
+setMethod('patientRegister', signature('data.frame', 'character'),
+          function (x, config) {
+            x <- patientRegister(x)
+            configure(x, config)
+          })
+#' @rdname patientRegister
+setMethod('patientRegister', signature('data.frame', 'missing'),
+          function (x) dataRegister(x, 'patientRegister'))
+
+#' Check valid identifiers
+#' @param .data A dataRegister object.
+setGeneric('identifiers', function (.data) standardGeneric('identifiers'))
+setMethod('identifiers', signature('dataRegister'),
+          function (.data) {
+            rt <- registerType(.data)
+            configRQCR('identifiers', rt)
+          })
+
 #' Get/set columns for dataRegister methods
 #'
 #' @description
@@ -229,15 +357,45 @@ setMethod('getColumn', signature('dataRegister', 'character'),
 
 #' @export
 #' @rdname rqcr-columns
-#' @param column The column in data.
+#' @param column The column name in data.
 setGeneric('setColumn', function (.data, name, column) standardGeneric('setColumn'))
 #' @rdname rqcr-columns
 setMethod('setColumn', signature('dataRegister', 'character', 'character'),
           function (.data, name, column) {
+            if (!name %in% identifiers(.data)) stop(name, ' is not a valid name of an identifier. Potential identifiers: ', paste0(identifiers(.data), collapse=', '))
             cols <- getMeta(.data, 'identifiers')
             cols[[name]] <- column
             updateMeta(.data, 'identifiers', cols)
             .data
+          })
+
+#' @export
+#' @rdname rqcr-columns
+#' @param ... Pairs of `identifier = column`.
+setGeneric('setColumns', function (.data, ...) standardGeneric('setColumns'))
+#' @rdname rqcr-columns
+setMethod('setColumns', signature('dataRegister'),
+          function (.data, ...) {
+            args <- rlang::enquos(...)
+            nms <- names(args)
+            diffnms <- setdiff(nms, identifiers(.data))
+            if (length(diffnms)) stop(paste0(diffnms, collapse=', '), ' are not a valid names of identifiers. Potential identifiers: ', paste0(identifiers(.data), collapse=', '))
+            for (x in nms) {
+              setColumn(.data, x, as_label(args[[x]]))
+            }
+          })
+
+#' @export
+#' @rdname rqcr-columns
+#' @param ... Identifiers to unset.
+setGeneric('unsetColumns', function (.data, ...) standardGeneric('unsetColumns'))
+#' @rdname rqcr-columns
+setMethod('unsetColumns', signature('dataRegister'),
+          function (.data, ...) {
+            ids <- getMeta(.data, 'identifiers')
+            args <- rlang::enquos(...)
+            for (x in args) ids[[as_label(x)]] <- NULL
+            updateMeta(.data, 'identifiers', ids)
           })
 
 #' Configure a `dataRegister` object
@@ -255,120 +413,6 @@ setMethod('configure', signature('dataRegister', 'character'),
               .data <- renameColumns(.data, unlist(cfg$rename, use.names=F), names(cfg$rename), verbose=F)
             }
             .data
-          })
-
-#' Calculate frequencies of ATC codes
-#' @name frequencyATC
-#' @export
-#' @param x Input data.
-#' @param ... Grouping variables.
-setGeneric('frequencyATC', function (x, ...) standardGeneric('frequencyATC'))
-#' @rdname frequencyATC
-setMethod('frequencyATC', signature('dataRegister'),
-          function (x, ...) {
-            col <- getColumn(x, 'code_atc')
-            x %>% frequencyCountDiscrete( !!as.name(col), ... )
-          })
-
-#' Index observations
-#' @export
-#' @seealso [indexAlong()]
-#' @seealso [indexAlongUnique()]
-#' @name indexObservations
-#' @param .data Any data accepted by dplyr.
-#' @param .nameIndex Column name.
-#' @param .nameMax Column name for maximum.
-#' @param ... Variables to group data by.
-setGeneric('indexObservations', function (.data, ...) standardGeneric('indexObservations'))
-#' @rdname indexObservations
-setMethod('indexObservations', signature('data.frame'),
-          function (.data, ..., .nameIndex='i', .nameMax=NULL) {
-            rg <- attr(.data, 'register')
-            .data[,.nameIndex] <- indexAlong(.data, ...)
-            if (!is.null(.nameMax)) .data <- .data %>% mutate(!!.nameMax := max(.data[[.nameIndex]]), .by=c(...))
-            if (is.character(rg)) attr(.data, 'register') <- rg
-            .data
-          })
-
-#' Merge dispensed drugs into non-overlapping treatment periods
-#' @export
-#' @aliases getMergedPeriods
-#' @rdname mergePeriods
-#' @param .data Anything accepted by dplyr.
-#' @param .maxDistance Maximum distance between end and start of two periods for merging.
-#' @param .reset Whether to add the overlapping time between two periods at then end of the merged period.
-#' @param .resetFun A callable to use for dates with multiple days provided.
-setGeneric('getMergedPeriods', function (.data, .maxDistance=0, .reset=F, .resetFun=mean) standardGeneric('getMergedPeriods'))
-#' @rdname mergePeriods
-setMethod('getMergedPeriods', signature('dataRegister'),
-          function (.data, .maxDistance=0, .reset=F, .resetFun=mean) {
-            idCol <- getColumn(.data, 'individual')
-            dateCol <- getColumn(.data, 'dispensation_date')
-            dddCol <- getColumn(.data, 'dispensation_days')
-            .data %>% group_by(!!as.name(idCol)) %>%
-              reframe('{idCol}' := first(!!as.name(idCol)), mergePeriods(.data[[dateCol]], .data[[dddCol]], maxDistance=.maxDistance, reset=.reset, resetFun=.resetFun))
-          })
-
-#' Rename columns in data
-#' @param dta A data.frame.
-#' @param colsName New column names.
-#' @param colsRename Columns to rename.
-#' @param verbose Control information output.
-renameColumnsMap <- function (dta, colsName, colsRename=NULL, verbose=T) {
-  cnames <- colnames(dta)
-  # Indices in Delivery
-  overl <- match(cnames, colsRename)
-  # Positions in data columns
-  inx <- 1:length(overl)
-  colMissing <- is.na(overl)
-  # Columns not present in renaming map
-  novel <- inx[colMissing]
-  # Remove positions that are not present in the mapping as they should not be renamed
-  if (any(is.na(overl))) inx <- inx[!colMissing]
-  overl <- stats::na.omit(overl)
-  # If no overlap exists, just return data
-  if (!any(overl)) {
-    if (verbose) message('No columns to rename provided')
-    return(dta)
-  }
-  colsNew <- colsName
-  # Replace any empty entries with their default names (mainly for English)
-  colsEmpty <- colsNew == ''
-  if (any(colsEmpty)) colsNew[colsEmpty] <- cnames[colsEmpty]
-  listOldNames <- cnames
-  cnames[inx] <- colsNew[overl]
-  listNewNames <- cnames
-  listNewNames[novel] <- ''
-  listNewNames <- c('CHANGE', listNewNames)
-  listOldNames <- c('COLUMN', listOldNames)
-  mx <- max(nchar(listOldNames))
-  mx2 <- max(nchar(listNewNames))
-  if (verbose) message(stringi::stri_sprintf(paste0('%',mx,'s \t %-',mx2,'s\n'), listOldNames, listNewNames))
-  colnames(dta) <- cnames
-  dta
-}
-
-#' Rename columns in a `dataRegister` object
-#' @export
-#' @rdname renameColumns
-#' @param .data A `dataRegister` object.
-#' @param colsNew Vector with new column names.
-#' @param colsRename Vector with column names to change.
-#' @param verbose Whether to output information.
-setGeneric('renameColumns', function (.data, colsNew, colsRename=NULL, verbose=F) standardGeneric('renameColumns'))
-#' @rdname renameColumns
-setMethod('renameColumns', signature('data.frame', 'character', 'character'),
-          function (.data, colsNew, colsRename=NULL, verbose=F) {
-            renameColumnsMap(.data, colsNew, colsRename, verbose=verbose)
-          })
-
-setGeneric('summariseATC', function (x, ...) standardGeneric('summariseATC'))
-setMethod('summariseATC', signature('dataRegister'),
-          function (x) {
-            idCol <- getColumn(.data, 'individual')
-            dateCol <- getColumn(.data, 'dispensation_date')
-            atcCol <- getColumn(.data, 'code_atc')
-            x %>% group_by(!!as.name(atcCol)) %>% summarise(N=n(), Individuals=length(unique(.data[[idCol]])), First=min(.data[[dateCol]]), Last=max(.data[[dateCol]]))
           })
 
 #' Save data to file
